@@ -1,8 +1,8 @@
-import * as THREE from "three";
 import { CircleState } from "../components/CircleCanvas";
+import { Point } from "./curve";
 
 class FuzzyWobble {
-  protected anchors: Array<THREE.Vector3>;
+  protected anchors: Array<Point>;
   protected length: number;
   protected state: CircleState;
   protected rng: () => number;
@@ -49,7 +49,7 @@ class FuzzyWobble {
    */
 
   basepoints = () => {
-    let points = Array<THREE.Vector3>();
+    let points = Array<Point>();
 
     return points;
   };

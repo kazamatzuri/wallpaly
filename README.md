@@ -29,7 +29,6 @@ A modern social platform for generating, sharing, and discovering procedural wal
 ### Frontend
 - **React 18** with TypeScript
 - **Material-UI** for components and styling
-- **Three.js** for mathematical curve generation
 - **Canvas API** for pixel-level image manipulation
 - **Emotion** for styled components
 

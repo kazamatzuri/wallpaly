@@ -1,6 +1,6 @@
-import * as THREE from "three";
 import { CircleState } from "../components/CircleCanvas";
 import { FuzzyWobble } from "./FuzzyWobble";
+import { Point } from "./curve";
 
 class FuzzyWobbleCircle extends FuzzyWobble {
   private radius: number;
@@ -19,7 +19,7 @@ class FuzzyWobbleCircle extends FuzzyWobble {
    * @param {number} amplitude amplitude of maximum spread of color in a singular point
    */
   basepoints = () => {
-    let points = Array<THREE.Vector3>();
+    let points = Array<Point>();
     let t = -this.length / 2;
     let l = Math.PI * this.radius;
     let stepsize = l / this.state.anchorpoints;
@@ -36,7 +36,7 @@ class FuzzyWobbleCircle extends FuzzyWobble {
       let z = (this.rng() - 0.5) * this.state.colorspread;
       //tapering off to either side
       //Math.sin((pos + this.length / 2) * (Math.PI / this.length));
-      points = [...points, new THREE.Vector3(x, y, z)];
+      points = [...points, { x, y, z }];
     }
     return points;
   };

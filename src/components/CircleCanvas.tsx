@@ -1,7 +1,7 @@
 import React, { createRef, Component } from "react";
-import * as THREE from "three";
 import { FuzzyWobbleCircle } from "../gfx/FuzzyWobbleCircle";
-import seedrandom from "seedrandom";
+import { Point, walkCurve } from "../gfx/curve";
+import { seededRandom } from "../gfx/random";
 import { SettingsMenu } from "./SettingsMenu";
 import DownloadComp from "./DownloadComp";
 import RandomComp from "./RandomComp";
@@ -39,7 +39,7 @@ const ProgressOverlay = styled.div`
 `;
 
 const initialState = {
-  version: 1, //0
+  version: 2, //0  1: seeds drew with seedrandom
   lineNumber: 60, //1
   width: 1920, //2
   height: 1080, //3
@@ -213,7 +213,7 @@ export class CircleCanvas extends Component<CircleCanvasProps, CircleState> {
     run: number
   ) => {
     // own generator, so the same settings always give the same image
-    const rng = seedrandom(settings.seed.toString());
+    const rng = seededRandom(settings.seed);
     const randomChannel = () => Math.floor(rng() * 255);
     const total = settings.lineNumber;
     const fwl = new FuzzyWobbleCircle(settings.width, settings, 300, rng);
@@ -248,30 +248,38 @@ export class CircleCanvas extends Component<CircleCanvasProps, CircleState> {
   drawSpreadCurve = (
     pixels: Float32Array,
     { width, height }: CircleState,
-    anchors: THREE.Vector3[],
+    anchors: Point[],
     ink: number[],
     rng: () => number
   ) => {
-    const points = new THREE.CatmullRomCurve3(anchors).getPoints(width * 5);
-    const dir = new THREE.Vector3();
+    let px = 0, py = 0, pz = 0;
+    let first = true;
 
-    for (let i = 1; i < points.length; i++) {
-      const center = points[i];
-      dir.subVectors(center, points[i - 1]).normalize();
+    walkCurve(anchors, width * 5, (cx, cy, cz) => {
+      const dx = cx - px, dy = cy - py, dz = cz - pz;
+      px = cx;
+      py = cy;
+      pz = cz;
+      if (first) {
+        first = false;
+        return;
+      }
+      const length = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
       const grains = Math.floor(rng() * 20) + 5;
+      const r = ink[0] / grains, g = ink[1] / grains, b = ink[2] / grains;
 
-      for (let g = 0; g < grains; g++) {
-        const t = (rng() - 0.5) * center.z;
+      for (let i = 0; i < grains; i++) {
+        const t = ((rng() - 0.5) * cz) / length;
         // 0,0 is the middle of the canvas
-        const x = Math.floor(center.x - dir.y * t + width / 2);
-        const y = Math.floor(center.y + dir.x * t + height / 2);
+        const x = Math.floor(cx - dy * t + width / 2);
+        const y = Math.floor(cy + dx * t + height / 2);
         if (x < 0 || x >= width || y < 0 || y >= height) continue;
         const offset = (y * width + x) * 4;
-        for (let c = 0; c < 3; c++) {
-          pixels[offset + c] += ink[c] / grains;
-        }
+        pixels[offset] += r;
+        pixels[offset + 1] += g;
+        pixels[offset + 2] += b;
       }
-    }
+    });
   };
 
   render = () => {
