@@ -5,7 +5,7 @@ import morgan from 'morgan';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
-import path from 'path';
+import fs from 'fs';
 
 dotenv.config();
 
@@ -20,6 +20,7 @@ for (const envVar of requiredEnvVars) {
 
 // Import after dotenv.config() so env vars are available
 import prisma from './lib/prisma';
+import { UPLOAD_DIR } from './lib/uploads';
 import authRoutes from './routes/auth';
 import wallpaperRoutes from './routes/wallpapers';
 import userRoutes from './routes/users';
@@ -29,6 +30,11 @@ import passport from './middleware/passport';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+// One proxy (Railway) sits in front: use the visitor's real IP and https
+app.set('trust proxy', 1);
 
 // Security middleware
 app.use(helmet({
@@ -43,19 +49,20 @@ app.use(cors({
 app.use(compression());
 app.use(morgan('combined'));
 app.use(cookieParser());
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+
+// Serve uploaded files (before the limiter: one gallery page loads 20 images)
+app.use('/uploads', express.static(UPLOAD_DIR));
+
 app.use(generalLimiter);
 
 // Passport middleware
 app.use(passport.initialize());
 
-// Serve uploaded files
-app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
-
 // Routes
 app.use('/api/auth', authRoutes);
+// Before express.json(): uploads need a bigger body limit, so these routes parse their own
 app.use('/api/wallpapers', wallpaperRoutes);
+app.use(express.json());
 app.use('/api/users', userRoutes);
 app.use('/api/collections', collectionRoutes);
 
@@ -78,12 +85,9 @@ app.use('*', (req, res) => {
 app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
   console.error('Error:', err);
 
-  if (err.code === 'LIMIT_FILE_SIZE') {
-    return res.status(400).json({ error: 'File too large' });
-  }
-
-  if (err.code === 'LIMIT_UNEXPECTED_FILE') {
-    return res.status(400).json({ error: 'Unexpected file field' });
+  // Bad or oversized JSON bodies
+  if (err.expose) {
+    return res.status(err.status).json({ error: err.message });
   }
 
   res.status(500).json({ error: 'Internal server error' });
@@ -102,7 +106,7 @@ process.on('SIGTERM', async () => {
   process.exit(0);
 });
 
-app.listen(PORT, () => {
+export const server = app.listen(PORT, () => {
   console.log(`🚀 Server running on port ${PORT}`);
   console.log(`📝 API docs: http://localhost:${PORT}/api`);
 });

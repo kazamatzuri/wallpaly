@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { api } from '../services/api';
+import { api, API_URL } from '../services/api';
 
 interface User {
   id: string;
@@ -34,30 +34,17 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const checkAuth = async () => {
-    const response = await api.getCurrentUser();
-    if (response.data) {
-      setUser(response.data.user);
-    }
-    setLoading(false);
-  };
-
   useEffect(() => {
-    checkAuth();
-  }, []);
-
-  useEffect(() => {
-    // After OAuth callback redirect, check auth via cookie
-    if (window.location.pathname === '/auth/callback') {
-      checkAuth().then(() => {
-        window.history.replaceState({}, document.title, '/');
-      });
-    }
+    api.getCurrentUser().then(response => {
+      if (response.data) {
+        setUser(response.data.user);
+      }
+      setLoading(false);
+    });
   }, []);
 
   const login = () => {
-    const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:5000';
-    window.location.href = `${apiUrl}/api/auth/github`;
+    window.location.href = `${API_URL}/api/auth/github`;
   };
 
   const logout = async () => {

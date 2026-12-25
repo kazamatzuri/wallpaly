@@ -1,6 +1,5 @@
 import React, { createRef, Component } from "react";
 import * as THREE from "three";
-import { FuzzyWobble } from "../gfx/FuzzyWobble";
 import { FuzzyWobbleCircle } from "../gfx/FuzzyWobbleCircle";
 import seedrandom from "seedrandom";
 import { SettingsMenu } from "./SettingsMenu";
@@ -52,9 +51,7 @@ const initialState = {
   initialAmplitude: 30, //9
   wipeOnRender: true, //10
   randomColor: false, //11
-  displayColorPicker: false, //12
   color: { r: 0, g: 0, b: 0 }, //13
-  invcolor: { r: 255, g: 255, b: 255 }, //14
   rendering: false,
   progress: 0
 };
@@ -67,12 +64,11 @@ interface CircleCanvasProps {
 
 export class CircleCanvas extends Component<CircleCanvasProps, CircleState> {
   private canvas = createRef<HTMLCanvasElement>();
-  private ctx?: CanvasRenderingContext2D;
   private pixeldata?: Float32Array;
-  private roundedpixeldata?: Uint8ClampedArray;
-  private img?: ImageData;
-  private tempVector = new THREE.Vector3();
-  private tempCloneVector = new THREE.Vector3();
+  // settings the image on the canvas was drawn with; sliders may have moved since
+  private drawn?: CircleState;
+  // id of the latest redraw; older ones stop when it changes
+  private run = 0;
 
   public state: CircleState = initialState;
 
@@ -88,75 +84,29 @@ export class CircleCanvas extends Component<CircleCanvasProps, CircleState> {
 
     this.state = {
       ...initialState,
-      width: 1920,
-      height: 1080,
       seed: seed
     };
   }
 
   /**
-   * transformation of coordinates so 0,0 is in the middle of the canvas
-   */
-  transform = (x: number, y: number) => {
-    x += this.state.width / 2;
-    y += this.state.height / 2;
-    return new THREE.Vector2(x, y);
-  };
-
-  /**
-   * set a pixel color value directly.
-   * @param {number} x
-   * @param {number} y
-   * @param {number} color color array rgba of floats (0.0..1.0)
-   */
-  setPixel = (x: number, y: number, color: Array<number>) => {
-    if (this.pixeldata) {
-      let p = this.transform(x, y);
-      x = Math.floor(p.x);
-      y = Math.floor(p.y);
-      let offset = (y * this.state.width + x) * 4;
-
-      for (var i = 0; i < 4; i++) {
-        this.pixeldata[offset + i] = color[i];
-      }
-    }
-  };
-
-  /**
-   * sets a pixel color value by adding the values passed in
-   * @param {number} x
-   * @param {number} y
-   * @param {number} color color array rgba of floats (0.0..1.0)
-   */
-  addPixel = (x: number, y: number, color: Array<number>) => {
-    if (this.pixeldata) {
-      let p = this.transform(x, y);
-      x = Math.floor(p.x);
-      y = Math.floor(p.y);
-      let offset = (y * this.state.width + x) * 4;
-      for (var i = 0; i < 3; i++) {
-        this.pixeldata[offset + i] = color[i] + this.pixeldata[offset + i];
-      }
-      this.pixeldata[offset + 3] = 0.0;
-    }
-  };
-
-  /**
    * commits the image data to the actual canvas
-   * we're working with an inverted image, since the pixeldata array is initialized
+   * we're working with an inverted image, since the pixel array is initialized
    * with 0.
    */
-  commitImage = () => {
-    if (this.pixeldata && this.roundedpixeldata && this.ctx && this.img) {
-      for (var t = 0; t < this.pixeldata.length; t++) {
-        let newc = Math.floor(
-          //255*(1.0 - (this.pixeldata[t]  / this.max[t % 4]))
-          (1 - this.pixeldata[t]) * 255
-        );
-        this.roundedpixeldata[t] = newc;
-      }
-      this.ctx.putImageData(this.img, 0, 0);
+  commitImage = (pixels: Float32Array, settings: CircleState) => {
+    const cv = this.canvas.current;
+    const ctx = cv?.getContext("2d");
+    if (!cv || !ctx) return;
+
+    cv.width = settings.width;
+    cv.height = settings.height;
+    const img = ctx.getImageData(0, 0, settings.width, settings.height);
+    for (let t = 0; t < pixels.length; t++) {
+      img.data[t] = Math.floor((1 - pixels[t]) * 255);
     }
+    ctx.putImageData(img, 0, 0);
+    this.pixeldata = pixels;
+    this.drawn = settings;
   };
 
   getImageDataUrl = (): string => {
@@ -164,50 +114,6 @@ export class CircleCanvas extends Component<CircleCanvasProps, CircleState> {
       return this.canvas.current.toDataURL('image/png');
     }
     return '';
-  };
-
-  /**
-   * waddya think?! ;)
-   */
-  getRandomInt = (max: number) => {
-    return Math.floor(Math.random() * Math.floor(max));
-  };
-
-  /**
-   * spreads random specks of color along the direction dir, up to a distance of
-   * length, starting on center
-   * @param {THREE.Vector3}  center origin of spread (only x and y are being used)
-   * @param {THREE.Vector3} dir direction of spread (only x and y are being used)
-   * @param {number} length length of line where specks can possible fall
-   *
-   */
-  spreadGrainsLine = (
-    center: THREE.Vector3,
-    dir: THREE.Vector3,
-    length: number
-  ) => {
-    var grains = this.getRandomInt(20) + 5;
-    let newc = 0.04 / grains;
-
-    // Reuse vectors instead of creating new ones
-    this.tempCloneVector.copy(center);
-    
-    for (var i = 0; i < grains; i++) {
-      this.tempVector.copy(center);
-      let t = Math.random() - 0.5;
-      this.tempVector.addScaledVector(dir, t * length);
-      let basecolor = [
-        newc * (this.state.invcolor.r / 255),
-        newc * (this.state.invcolor.g / 255),
-        newc * (this.state.invcolor.b / 255),
-        0.0
-      ];
-      this.addPixel(this.tempVector.x, this.tempVector.y, basecolor);
-    }
-  };
-
-  onLinesChange = (event: object, value: any) => {
-    this.setState({ lineNumber: value });
   };
 
   setSetting = (newstate: object) => {
@@ -224,7 +130,7 @@ export class CircleCanvas extends Component<CircleCanvasProps, CircleState> {
     var lnk = document.createElement("a"),
       e;
 
-    var filename = `wallpaper-${this.state.width}x${this.state.height}.png`;
+    var filename = `wallpaper-${this.canvas.current?.width}x${this.canvas.current?.height}.png`;
     /// the key here is to set the download attribute of the a tag
     lnk.download = filename;
 
@@ -261,42 +167,11 @@ export class CircleCanvas extends Component<CircleCanvasProps, CircleState> {
   };
 
   componentDidMount = () => {
-    // let lochash = window.location.hash;
-    // if (lochash !== "") {
-    //   let vals = JSON.parse(decodeURI(lochash.replace("#", "")));
-    //   if (vals[0] === 1) {
-    //     this.setState({
-    //       ...this.state,
-    //       lineNumber: vals[1],
-    //       seed: vals[4],
-    //       anchorpoints: vals[5],
-    //       jitterX: vals[6],
-    //       jitterY: vals[7],
-    //       colorspread: vals[8],
-    //       initialAmplitude: vals[30],
-    //       wipeOnRender: vals[10],
-    //       randomColor: vals[11],
-    //       color: vals[13]
-    //     });
-    //   }
-    // }
-    seedrandom(this.state.seed.toString(), { global: true });
+    this.redraw();
+  };
 
-    if (this.canvas.current) {
-      let cv = this.canvas.current;
-      cv.width = this.state.width;
-      cv.height = this.state.height;
-      this.ctx = cv.getContext("2d") as CanvasRenderingContext2D;
-      this.img = this.ctx.getImageData(
-        0,
-        0,
-        this.state.width,
-        this.state.height
-      );
-      this.roundedpixeldata = this.img.data;
-      this.pixeldata = new Float32Array(this.roundedpixeldata.length);
-      this.redraw();
-    }
+  componentWillUnmount = () => {
+    this.run++;
   };
 
   private yieldToUI = (): Promise<void> => {
@@ -304,24 +179,25 @@ export class CircleCanvas extends Component<CircleCanvasProps, CircleState> {
   };
 
   redraw = async () => {
-    this.setState({
-      rendering: true,
-      progress: 0,
-      invcolor: {
-        r: 255 - this.state.color.r,
-        g: 255 - this.state.color.g,
-        b: 255 - this.state.color.b
-      }
-    });
-    if (this.state.wipeOnRender) {
-      if (this.ctx && this.roundedpixeldata) {
-        this.ctx.clearRect(0, 0, this.state.width, this.state.height);
-        this.pixeldata = new Float32Array(this.roundedpixeldata.length);
-      }
-    }
+    const run = ++this.run;
+    // wait until pending settings are applied, then draw from that snapshot
+    await new Promise<void>(resolve =>
+      this.setState({ rendering: true, progress: 0 }, resolve)
+    );
+    const settings = this.state;
     await this.yieldToUI();
-    await this.drawCurveMurder();
-    this.commitImage();
+    if (run !== this.run) return;
+
+    const size = settings.width * settings.height * 4;
+    const keep = !settings.wipeOnRender &&
+      this.drawn?.width === settings.width &&
+      this.drawn?.height === settings.height;
+    const pixels = keep && this.pixeldata
+      ? this.pixeldata.slice()
+      : new Float32Array(size);
+
+    if (!(await this.drawCurveMurder(pixels, settings, run))) return;
+    this.commitImage(pixels, settings);
     this.setState({ rendering: false, progress: 100 });
   };
 
@@ -329,56 +205,72 @@ export class CircleCanvas extends Component<CircleCanvasProps, CircleState> {
    * draws a set of curves with each subsequent one having its anchor
    * points moved around randomly a bit
    *
+   * returns false if a newer redraw (or unmount) made this one obsolete
    */
-  drawCurveMurder = async () => {
-    const totalIterations = 60;
-    const updateInterval = Math.max(1, Math.floor(totalIterations / 10));
-    let fwl = new FuzzyWobbleCircle(this.state.width, this.state, 300);
+  drawCurveMurder = async (
+    pixels: Float32Array,
+    settings: CircleState,
+    run: number
+  ) => {
+    // own generator, so the same settings always give the same image
+    const rng = seedrandom(settings.seed.toString());
+    const randomChannel = () => Math.floor(rng() * 255);
+    const total = settings.lineNumber;
+    const fwl = new FuzzyWobbleCircle(settings.width, settings, 300, rng);
+    // above 60 lines each one gets fainter, so many lines don't saturate the image
+    const strength = 0.04 * Math.min(1, 60 / total);
+    let color = settings.color;
 
-    for (var i = 0; i < totalIterations; i++) {
-      this.drawSpreadCurve(fwl, i);
-      if (this.state.randomColor) {
-        this.setState({
-          color: {
-            r: this.getRandomInt(255),
-            g: this.getRandomInt(255),
-            b: this.getRandomInt(255)
-          }
-        });
-        this.setState({
-          invcolor: {
-            r: 255 - this.state.color.r,
-            g: 255 - this.state.color.g,
-            b: 255 - this.state.color.b
-          }
-        });
+    for (let i = 0; i < total; i++) {
+      // the image is inverted on commit, so add the inverse color
+      const ink = [color.r, color.g, color.b].map(
+        c => strength * ((255 - c) / 255)
+      );
+      this.drawSpreadCurve(pixels, settings, fwl.getAnchors(), ink, rng);
+      if (settings.randomColor) {
+        color = { r: randomChannel(), g: randomChannel(), b: randomChannel() };
       }
       fwl.next();
 
-      if ((i + 1) % updateInterval === 0) {
-        const progress = Math.round(((i + 1) / totalIterations) * 100);
-        this.setState({ progress });
+      if ((i + 1) % 6 === 0) {
+        this.setState({ progress: Math.round(((i + 1) / total) * 100) });
         await this.yieldToUI();
+        if (run !== this.run) return false;
       }
     }
+    return true;
   };
 
-  drawSpreadCurve = (fwl: FuzzyWobble, it: number) => {
-    let curve = new THREE.CatmullRomCurve3(fwl.getAnchors());
+  /**
+   * spreads random specks of color at a right angle along the curve; the
+   * z value of each point is the length of the line where specks can fall
+   */
+  drawSpreadCurve = (
+    pixels: Float32Array,
+    { width, height }: CircleState,
+    anchors: THREE.Vector3[],
+    ink: number[],
+    rng: () => number
+  ) => {
+    const points = new THREE.CatmullRomCurve3(anchors).getPoints(width * 5);
+    const dir = new THREE.Vector3();
 
-    //new THREE.SplineCurve(fwl.getPoints());
+    for (let i = 1; i < points.length; i++) {
+      const center = points[i];
+      dir.subVectors(center, points[i - 1]).normalize();
+      const grains = Math.floor(rng() * 20) + 5;
 
-    let rendered_points = curve.getPoints(this.state.width * 5);
-
-    for (var i = 1; i < rendered_points.length; i++) {
-      //get normalized direction of line at this point
-      var dir = rendered_points[i]
-        .clone()
-        .sub(rendered_points[i - 1])
-        .normalize();
-      //get right angle
-      dir.set(-dir.y, dir.x, dir.z);
-      this.spreadGrainsLine(rendered_points[i], dir, rendered_points[i].z);
+      for (let g = 0; g < grains; g++) {
+        const t = (rng() - 0.5) * center.z;
+        // 0,0 is the middle of the canvas
+        const x = Math.floor(center.x - dir.y * t + width / 2);
+        const y = Math.floor(center.y + dir.x * t + height / 2);
+        if (x < 0 || x >= width || y < 0 || y >= height) continue;
+        const offset = (y * width + x) * 4;
+        for (let c = 0; c < 3; c++) {
+          pixels[offset + c] += ink[c] / grains;
+        }
+      }
     }
   };
 
@@ -401,8 +293,8 @@ export class CircleCanvas extends Component<CircleCanvasProps, CircleState> {
           <RandomComp stateCallback={this.setSettingAndRender} />
           <DownloadComp
             cb={this.download}
-            imageDataUrl={this.getImageDataUrl()}
-            generationParams={this.state}
+            getImageDataUrl={this.getImageDataUrl}
+            generationParams={this.drawn}
           />
           <SettingsMenu
             setSettings={this.setSetting}

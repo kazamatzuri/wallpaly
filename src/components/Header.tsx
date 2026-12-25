@@ -50,7 +50,6 @@ export const Header: React.FC<HeaderProps> = ({ currentTab, onTabChange }) => {
             <Tab label="Generator" value="generator" />
             <Tab label="Gallery" value="gallery" />
             <Tab label="Trending" value="trending" />
-            <Tab label="Popular" value="popular" />
           </Tabs>
 
           <AuthButton />

@@ -19,14 +19,14 @@ import { useAuth } from '../context/AuthContext';
 interface ShareModalProps {
   open: boolean;
   onClose: () => void;
-  imageDataUrl: string;
+  getImageDataUrl: () => string;
   generationParams: any;
 }
 
 export const ShareModal: React.FC<ShareModalProps> = ({
   open,
   onClose,
-  imageDataUrl,
+  getImageDataUrl,
   generationParams
 }) => {
   const { isAuthenticated, login } = useAuth();
@@ -54,7 +54,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
       const wallpaperData = {
         title: title || undefined,
         description: description || undefined,
-        imageDataUrl,
+        imageDataUrl: getImageDataUrl(),
         generationParams,
         tags: tagList.length > 0 ? tagList : undefined
       };
@@ -76,8 +76,6 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
     setUploading(false);
   };
-
-  if (!open) return null;
 
   return (
     <>

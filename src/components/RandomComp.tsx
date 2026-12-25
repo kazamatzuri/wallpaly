@@ -1,6 +1,7 @@
 import React from "react";
 
 import { DiceMultiple } from "mdi-material-ui";
+import { IconButton, Tooltip } from "@mui/material";
 
 interface RandomCompProps {
   stateCallback: any;
@@ -30,13 +31,16 @@ function randomize(cb: any) {
 
 function RandomComp(props: RandomCompProps) {
   return (
-    <div>
-      <DiceMultiple
+    <Tooltip title="Randomize">
+      <IconButton
         onClick={() => {
           randomize(props.stateCallback);
         }}
-      />
-    </div>
+        size="small"
+      >
+        <DiceMultiple />
+      </IconButton>
+    </Tooltip>
   );
 }
 

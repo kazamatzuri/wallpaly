@@ -7,7 +7,7 @@ import { voteOnWallpaper, getWallpaperVotes } from '../controllers/voteControlle
 const router = express.Router();
 
 // Save generated wallpaper (no file upload, only data URL from our generator)
-router.post('/', authenticateToken, uploadLimiter, saveGeneratedWallpaper);
+router.post('/', authenticateToken, uploadLimiter, express.json({ limit: '50mb' }), saveGeneratedWallpaper);
 
 // Get wallpapers (with optional auth for user votes)
 router.get('/', optionalAuth, getWallpapers);
@@ -19,7 +19,7 @@ router.get('/:id', optionalAuth, getWallpaper);
 router.delete('/:id', authenticateToken, deleteWallpaper);
 
 // Vote on wallpaper
-router.post('/:id/vote', authenticateToken, voteLimiter, voteOnWallpaper);
+router.post('/:id/vote', authenticateToken, voteLimiter, express.json(), voteOnWallpaper);
 
 // Get wallpaper votes
 router.get('/:id/votes', optionalAuth, getWallpaperVotes);

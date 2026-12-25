@@ -1,6 +1,7 @@
 import express from 'express';
 import { authenticateToken, optionalAuth } from '../middleware/auth';
 import prisma from '../lib/prisma';
+import { getPagination } from '../lib/pagination';
 
 const router = express.Router();
 
@@ -48,8 +49,7 @@ router.post('/', authenticateToken, async (req, res) => {
 router.get('/:id', optionalAuth, async (req, res) => {
   try {
     const { id } = req.params;
-    const page = Math.max(Number(req.query.page) || 1, 1);
-    const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
+    const { page, limit, skip } = getPagination(req.query);
 
     const collection = await prisma.collection.findUnique({
       where: { id },
@@ -73,7 +73,6 @@ router.get('/:id', optionalAuth, async (req, res) => {
     }
 
     // Get collection items
-    const skip = (page - 1) * limit;
     const [items, total] = await Promise.all([
       prisma.collectionItem.findMany({
         where: { collectionId: id },

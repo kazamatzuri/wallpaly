@@ -38,7 +38,10 @@ export const authenticateToken = async (req: AuthenticatedRequest, res: Response
     req.user = user;
     next();
   } catch (error) {
-    return res.status(403).json({ error: 'Invalid token' });
+    if (error instanceof jwt.JsonWebTokenError) {
+      return res.status(403).json({ error: 'Invalid token' });
+    }
+    next(error);
   }
 };
 
@@ -66,7 +69,10 @@ export const optionalAuth = async (req: AuthenticatedRequest, res: Response, nex
       req.user = user;
     }
   } catch (error) {
-    // Invalid token, but continue without auth
+    // Invalid token: continue without auth
+    if (!(error instanceof jwt.JsonWebTokenError)) {
+      return next(error);
+    }
   }
 
   next();

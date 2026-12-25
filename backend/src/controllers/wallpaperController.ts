@@ -5,12 +5,33 @@ import path from 'path';
 import crypto from 'crypto';
 import { AuthenticatedRequest } from '../middleware/auth';
 import prisma from '../lib/prisma';
+import { UPLOAD_DIR } from '../lib/uploads';
+import { getPagination } from '../lib/pagination';
 
 const MAX_TITLE_LENGTH = 255;
 const MAX_DESCRIPTION_LENGTH = 2000;
 const MAX_TAG_LENGTH = 50;
 const MAX_TAGS = 10;
-const MAX_PAGE_LIMIT = 100;
+const NUMBER_PARAMS = ['version', 'lineNumber', 'width', 'height', 'seed', 'anchorpoints', 'jitterX', 'jitterY', 'colorspread', 'initialAmplitude'];
+
+// Keeps only the settings that describe the drawing, so clients cannot store arbitrary data
+const parseGenerationParams = (input: any): Record<string, any> | null => {
+  const raw = typeof input === 'string' ? JSON.parse(input) : input;
+  const params: Record<string, any> = {};
+
+  for (const key of NUMBER_PARAMS) {
+    if (!Number.isFinite(raw?.[key])) return null;
+    params[key] = raw[key];
+  }
+  for (const key of ['wipeOnRender', 'randomColor']) {
+    if (typeof raw[key] === 'boolean') params[key] = raw[key];
+  }
+  for (const key of ['color', 'invcolor']) {
+    const { r, g, b } = raw[key] ?? {};
+    if ([r, g, b].every(Number.isFinite)) params[key] = { r, g, b };
+  }
+  return params;
+};
 
 export const saveGeneratedWallpaper = async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -46,41 +67,34 @@ export const saveGeneratedWallpaper = async (req: AuthenticatedRequest, res: Res
     }
 
     // Validate that this is a data URL from our generator
-    if (!imageDataUrl.startsWith('data:image/')) {
+    if (typeof imageDataUrl !== 'string' || !imageDataUrl.startsWith('data:image/')) {
       return res.status(400).json({ error: 'Invalid image data format' });
     }
 
-    // Validate generation parameters structure
-    const requiredParams = ['version', 'lineNumber', 'width', 'height', 'seed', 'anchorpoints', 'jitterX', 'jitterY', 'colorspread', 'initialAmplitude'];
-    const params = typeof generationParams === 'string' ? JSON.parse(generationParams) : generationParams;
-
-    for (const param of requiredParams) {
-      if (params[param] === undefined) {
-        return res.status(400).json({ error: `Missing required generation parameter: ${param}` });
-      }
+    const params = parseGenerationParams(generationParams);
+    if (!params) {
+      return res.status(400).json({ error: `Generation parameters must be numbers: ${NUMBER_PARAMS.join(', ')}` });
     }
 
     // Convert data URL to buffer
     const base64Data = imageDataUrl.replace(/^data:image\/\w+;base64,/, '');
     const imageBuffer = Buffer.from(base64Data, 'base64');
 
+    // Check dimensions before decoding or writing anything; unreadable images fail here too
+    const metadata = await sharp(imageBuffer).metadata().catch(() => null);
+    if (!metadata || metadata.width !== params.width || metadata.height !== params.height) {
+      return res.status(400).json({ error: 'Image dimensions do not match generation parameters' });
+    }
+
     // Process and optimize image with UUID filename
     const fileName = `${crypto.randomUUID()}.webp`;
-    const filePath = path.join(process.env.UPLOAD_DIR || './uploads', fileName);
+    const filePath = path.join(UPLOAD_DIR, fileName);
 
     const processedBuffer = await sharp(imageBuffer)
       .webp({ quality: 85 })
       .toBuffer();
 
     await fs.writeFile(filePath, processedBuffer);
-
-    // Get image metadata
-    const metadata = await sharp(processedBuffer).metadata();
-
-    // Verify dimensions match generation params
-    if (metadata.width !== params.width || metadata.height !== params.height) {
-      return res.status(400).json({ error: 'Image dimensions do not match generation parameters' });
-    }
 
     // Save to database
     const wallpaper = await prisma.wallpaper.create({
@@ -90,8 +104,8 @@ export const saveGeneratedWallpaper = async (req: AuthenticatedRequest, res: Res
         creatorId: req.user.id,
         imageUrl: `/uploads/${fileName}`,
         generationParams: params,
-        width: metadata.width || 0,
-        height: metadata.height || 0,
+        width: params.width,
+        height: params.height,
         fileSize: processedBuffer.length,
         tags: tags ? (Array.isArray(tags) ? tags.map((t: string) => t.trim()) : JSON.parse(tags)) : []
       },
@@ -104,6 +118,9 @@ export const saveGeneratedWallpaper = async (req: AuthenticatedRequest, res: Res
           }
         }
       }
+    }).catch(async (error) => {
+      await fs.unlink(filePath).catch(() => {}); // no row points to this file
+      throw error;
     });
 
     res.status(201).json(wallpaper);
@@ -122,23 +139,12 @@ export const getWallpapers = async (req: AuthenticatedRequest, res: Response) =>
       resolution
     } = req.query;
 
-    // Enforce pagination limits
-    const page = Math.max(Number(req.query.page) || 1, 1);
-    const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), MAX_PAGE_LIMIT);
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = getPagination(req.query);
 
-    let orderBy: any = { createdAt: 'desc' };
-
-    switch (sort) {
-      case 'trending':
-        orderBy = { voteScore: 'desc' };
-        break;
-      case 'popular':
-        orderBy = { viewCount: 'desc' };
-        break;
-      case 'top-week':
-        // Custom logic for trending this week
-        break;
+    // createdAt and id break ties, so items do not repeat or vanish between pages
+    const orderBy: any[] = [{ createdAt: 'desc' }, { id: 'desc' }];
+    if (sort === 'trending') {
+      orderBy.unshift({ voteScore: 'desc' });
     }
 
     const where: any = {};
@@ -270,16 +276,14 @@ export const deleteWallpaper = async (req: AuthenticatedRequest, res: Response) 
       return res.status(403).json({ error: 'Not authorized to delete this wallpaper' });
     }
 
-    // Delete file
-    const filePath = path.join(process.env.UPLOAD_DIR || './uploads', path.basename(wallpaper.imageUrl));
+    // Row first: a leftover file is harmless, a row without its image is not
+    await prisma.wallpaper.delete({ where: { id } });
+
     try {
-      await fs.unlink(filePath);
+      await fs.unlink(path.join(UPLOAD_DIR, path.basename(wallpaper.imageUrl)));
     } catch (error) {
       console.error('Failed to delete file:', error);
     }
-
-    // Delete from database
-    await prisma.wallpaper.delete({ where: { id } });
 
     res.json({ message: 'Wallpaper deleted successfully' });
   } catch (error) {

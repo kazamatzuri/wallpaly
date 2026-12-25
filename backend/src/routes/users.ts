@@ -1,6 +1,7 @@
 import express from 'express';
 import { optionalAuth } from '../middleware/auth';
 import prisma from '../lib/prisma';
+import { getPagination } from '../lib/pagination';
 
 const router = express.Router();
 
@@ -8,8 +9,7 @@ const router = express.Router();
 router.get('/:username', optionalAuth, async (req, res) => {
   try {
     const { username } = req.params;
-    const page = Math.max(Number(req.query.page) || 1, 1);
-    const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
+    const { page, limit, skip } = getPagination(req.query);
 
     const user = await prisma.user.findUnique({
       where: { username },
@@ -33,7 +33,6 @@ router.get('/:username', optionalAuth, async (req, res) => {
     }
 
     // Get user's wallpapers
-    const skip = (page - 1) * limit;
     const wallpapers = await prisma.wallpaper.findMany({
       where: { creatorId: user.id },
       include: {

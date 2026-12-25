@@ -5,7 +5,7 @@ import { ShareModal } from "./ShareModal";
 
 interface DownloadProps {
   cb: any;
-  imageDataUrl?: string;
+  getImageDataUrl: () => string;
   generationParams?: any;
 }
 
@@ -38,11 +38,11 @@ function DownloadComp(props: DownloadProps) {
         </IconButton>
       </Tooltip>
 
-      {props.imageDataUrl && props.generationParams && (
+      {props.generationParams && (
         <ShareModal
           open={shareModalOpen}
           onClose={() => setShareModalOpen(false)}
-          imageDataUrl={props.imageDataUrl}
+          getImageDataUrl={props.getImageDataUrl}
           generationParams={props.generationParams}
         />
       )}

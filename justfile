@@ -8,7 +8,7 @@ dev:
 
 # Run frontend dev server
 dev-frontend:
-    npm start
+    yarn start
 
 # Run backend dev server
 dev-backend:
@@ -16,7 +16,7 @@ dev-backend:
 
 # Install all dependencies
 install:
-    npm install --legacy-peer-deps
+    yarn install
     cd backend && npm install
 
 # Run database migrations
@@ -37,7 +37,7 @@ db-studio:
 
 # Build frontend
 build-frontend:
-    npm run build
+    yarn build
 
 # Build backend
 build-backend:

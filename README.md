@@ -19,7 +19,7 @@ A modern social platform for generating, sharing, and discovering procedural wal
 - **Trending algorithms** - Discover popular wallpapers
 
 ### 📊 Discovery & Browsing
-- **Gallery views**: Recent, Trending, Popular
+- **Gallery views**: Recent, Trending
 - **Advanced filtering**: Resolution, tags, search
 - **Leaderboards**: Daily, Weekly, Monthly, All-time
 - **Comments system** for community discussions
@@ -57,10 +57,10 @@ A modern social platform for generating, sharing, and discovering procedural wal
 ### Frontend Setup
 ```bash
 # Install dependencies
-npm install
+yarn install
 
 # Start development server
-npm start
+yarn start
 ```
 
 ### Backend Setup
@@ -75,8 +75,7 @@ cp .env.example .env
 # Edit .env with your database URL, JWT secret, and GitHub OAuth credentials
 
 # Set up database
-npm run db:migrate
-npm run db:generate
+npx prisma migrate deploy
 
 # Start development server
 npm run dev
@@ -93,6 +92,7 @@ GITHUB_CLIENT_ID="your-github-oauth-client-id"
 GITHUB_CLIENT_SECRET="your-github-oauth-client-secret"
 PORT=5000
 CORS_ORIGIN="http://localhost:3000"
+FRONTEND_URL="http://localhost:3000"
 ```
 
 Create `.env.local` file in the frontend directory:
@@ -100,6 +100,8 @@ Create `.env.local` file in the frontend directory:
 ```env
 REACT_APP_API_URL=http://localhost:5000
 ```
+
+This is the server address without `/api` at the end.
 
 ## Railway Deployment
 
@@ -115,7 +117,22 @@ REACT_APP_API_URL=http://localhost:5000
 - `JWT_SECRET`
 - `GITHUB_CLIENT_ID`
 - `GITHUB_CLIENT_SECRET`
-- `CORS_ORIGIN` (your frontend domain)
+- `CORS_ORIGIN` (your frontend origin, e.g. `https://app.example.com`)
+- `FRONTEND_URL` (the app's start page, including any path; login returns here)
+- `UPLOAD_DIR` (a folder on a mounted Railway volume; without a volume, a redeploy deletes all images)
+
+### Domains
+Put the frontend and API on one domain, such as `app.example.com` and `api.example.com`.
+Browsers do not send the login cookie between unrelated sites such as github.io and railway.app.
+
+### Database
+The start command runs `prisma migrate deploy`. If your database already has the tables
+(made with `db push`), mark the first migration as applied once, before deploying:
+`npx prisma migrate resolve --applied 0_init`
+
+### Frontend deployment
+GitHub Actions publishes `main` to GitHub Pages only when the repository variable
+`REACT_APP_API_URL` is set (Settings > Secrets and variables > Actions > Variables).
 
 ### GitHub OAuth Setup
 1. Create GitHub OAuth app at https://github.com/settings/developers

@@ -24,11 +24,9 @@ const App: React.FC = () => {
   const renderContent = () => {
     switch (currentTab) {
       case 'gallery':
-        return <WallpaperGallery sortBy="recent" />;
+        return <WallpaperGallery key="recent" sortBy="recent" />;
       case 'trending':
-        return <WallpaperGallery sortBy="trending" />;
-      case 'popular':
-        return <WallpaperGallery sortBy="popular" />;
+        return <WallpaperGallery key="trending" sortBy="trending" />;
       default:
         return <CircleCanvas />;
     }

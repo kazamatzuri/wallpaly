@@ -1,14 +1,16 @@
 import * as THREE from "three";
-import { LinesState } from "../components/LinesCanvas";
+import { CircleState } from "../components/CircleCanvas";
 
 class FuzzyWobble {
   protected anchors: Array<THREE.Vector3>;
   protected length: number;
-  protected state: LinesState;
+  protected state: CircleState;
+  protected rng: () => number;
 
-  constructor(length: number, state: LinesState) {
+  constructor(length: number, state: CircleState, rng: () => number) {
     this.length = length;
     this.state = state;
+    this.rng = rng;
     this.anchors = this.basepoints();
   }
 
@@ -21,7 +23,7 @@ class FuzzyWobble {
 
   myspread = (pos: number, radius: number) => {
     return Math.round(
-      (Math.random() - 0.5) *
+      (this.rng() - 0.5) *
         radius *
         Math.sin((pos + this.length / 2) * (Math.PI / this.length)) ** 2
     );
@@ -36,7 +38,6 @@ class FuzzyWobble {
       p.z += this.myspread(pos, this.state.colorspread);
       p.x += this.myspread(pos, this.state.jitterX);
     }
-    this.anchors.forEach(p => {});
   };
 
   /**

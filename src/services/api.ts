@@ -1,4 +1,5 @@
-const API_BASE = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
+// Server address without a trailing /api
+export const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
 
 interface ApiResponse<T = any> {
   data?: T;
@@ -12,7 +13,7 @@ class ApiService {
     options: RequestInit = {}
   ): Promise<ApiResponse<T>> {
     try {
-      const url = `${API_BASE}${endpoint}`;
+      const url = `${API_URL}/api${endpoint}`;
       const response = await fetch(url, {
         ...options,
         credentials: 'include',

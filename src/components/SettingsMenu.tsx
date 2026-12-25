@@ -1,50 +1,40 @@
-import React, { Component } from "react";
+import React, { Component, createRef } from "react";
 import Button from "@mui/material/Button";
+import ClickAwayListener from "@mui/material/ClickAwayListener";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Checkbox from "@mui/material/Checkbox";
+import IconButton from "@mui/material/IconButton";
 import { Tune } from "mdi-material-ui";
 import Typography from "@mui/material/Typography";
 import Slider from "@mui/material/Slider";
 import { SketchPicker as SketchPickerType } from "react-color";
-import type { ColorResult, RGBColor } from "react-color";
-import CSS from "csstype";
+import type { ColorResult } from "react-color";
 import Select from "@mui/material/Select";
-import { LinesState } from "./LinesCanvas";
+import type { CircleState } from "./CircleCanvas";
 import MenuItem from "@mui/material/MenuItem";
 
-type SettingsState = {
-  parentState: LinesState;
+const sliders = [
+  { key: "lineNumber", label: "Number of lines", min: 20, max: 300 },
+  { key: "anchorpoints", label: "Number of anchor points", min: 5, max: 300 },
+  { key: "initialAmplitude", label: "Initialization amplitude", min: 20, max: 300 },
+  { key: "jitterX", label: "Anchor points jitter for x", min: 0, max: 200 },
+  { key: "jitterY", label: "Anchor points jitter for y", min: 0, max: 200 },
+  { key: "colorspread", label: "Max colorspread", min: 5, max: 300 }
+] as const;
+
+type SettingsMenuProps = {
+  setSettings: (settings: Partial<CircleState>) => void;
+  parentState: CircleState;
   pRedraw: () => void;
-  setSettings: (settings: Partial<LinesState>) => void;
-  displayColorPicker: boolean;
-  randomColor: boolean;
-  color: RGBColor;
-  wipe: boolean;
-  res: string;
 };
 
-export class SettingsMenu extends Component<{
-  setSettings: (settings: Partial<LinesState>) => void;
-  parentState: LinesState;
-  pRedraw: () => void;
-}, SettingsState> {
-  constructor(props: {
-    setSettings: (settings: Partial<LinesState>) => void;
-    parentState: LinesState;
-    pRedraw: () => void;
-  }) {
-    super(props);
-    this.state = {
-      parentState: props.parentState,
-      pRedraw: props.pRedraw,
-      setSettings: props.setSettings,
-      displayColorPicker: false,
-      color: props.parentState.color,
-      randomColor: props.parentState.randomColor,
-      wipe: props.parentState.wipeOnRender,
-      res: "1920,1080"
-    };
-  }
+export class SettingsMenu extends Component<
+  SettingsMenuProps,
+  { open: boolean; displayColorPicker: boolean }
+> {
+  private button = createRef<HTMLButtonElement>();
+
+  state = { open: false, displayColorPicker: false };
 
   handleClick = () => {
     this.setState({
@@ -55,181 +45,147 @@ export class SettingsMenu extends Component<{
     this.setState({ displayColorPicker: false });
   };
 
-  handleChange = (color: ColorResult) => {
-    this.state.setSettings({ color: color.rgb });
-    this.setState({ color: color.rgb });
+  handleKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === "Escape" && this.state.open) {
+      this.setState({ open: false, displayColorPicker: false });
+      this.button.current?.focus();
+    }
+  };
+
+  handleChange = ({ rgb: { r, g, b } }: ColorResult) => {
+    this.props.setSettings({ color: { r, g, b } });
   };
 
   handleRes = (event: any) => {
-    let v = event.target.value;
-    this.setState({ res: event.target.value });
-    let w = parseInt(v.split(",")[0]);
-    let h = parseInt(v.split(",")[1]);
-    this.state.setSettings({ width: w, height: h });
-    this.state.pRedraw();
+    const [width, height] = event.target.value.split(",").map(Number);
+    this.props.setSettings({ width, height });
+    this.props.pRedraw();
   };
 
   render = () => {
-    const swatchStyle: CSS.Properties = {
+    const { parentState, setSettings, pRedraw } = this.props;
+    const { color, wipeOnRender, randomColor } = parentState;
+    const swatchStyle: React.CSSProperties = {
       padding: "5px",
       background: "#fff",
       borderRadius: "1px",
+      border: "none",
       boxShadow: "0 0 0 1px rgba(0,0,0,.1)",
       display: "inline-block",
       cursor: "pointer"
     };
-    const coverStyle: CSS.Properties = {
+    const coverStyle: React.CSSProperties = {
       position: "fixed",
       top: "0px",
       right: "0px",
       bottom: "0px",
       left: "0px"
     };
-    const colorStyle: CSS.Properties = {
+    const colorStyle: React.CSSProperties = {
       width: "36px",
       height: "14px",
       borderRadius: "2px",
-      background: `rgba(${this.state.color.r}, ${this.state.color.g}, ${this.state.color.b},1.0)`
+      background: `rgba(${color.r}, ${color.g}, ${color.b},1.0)`
     };
-    const popoverStyle: CSS.Properties = {
+    const popoverStyle: React.CSSProperties = {
       position: "absolute",
       zIndex: 2
     };
 
     return (
-      <div className="settingsbutton">
-        <Tune />
-        <div className="settingsmenu">
-          <div>
-            <Typography gutterBottom>Resolution</Typography>
-            <Select value={this.state.res} onChange={this.handleRes}>
-              <MenuItem value={"1920,1080"}>1920x1080</MenuItem>
-              <MenuItem value={"2560,1080"}>2560x1080</MenuItem>
-              <MenuItem value={"2560,1440"}>2560x1440</MenuItem>
-              <MenuItem value={"3440,1440"}>3440x1440</MenuItem>
-              <MenuItem value={"3840,2160"}>3840x2160</MenuItem>
-              <MenuItem value={"5120,2160"}>5120x2160</MenuItem>
-            </Select>
-            <Typography gutterBottom>Number of lines</Typography>
-            <Slider
-              valueLabelDisplay="auto"
-              aria-label="custom thumb label"
-              defaultValue={this.state.parentState.lineNumber}
-              min={20}
-              max={300}
-              onChangeCommitted={(event: any, value: any) => {
-                this.state.setSettings({ lineNumber: value });
-              }}
-            />
-            <Typography gutterBottom>Number of anchor points</Typography>
-            <Slider
-              valueLabelDisplay="auto"
-              aria-label="custom thumb label"
-              defaultValue={this.state.parentState.anchorpoints}
-              min={5}
-              max={300}
-              onChangeCommitted={(event: any, value: any) => {
-                this.state.setSettings({ anchorpoints: value });
-              }}
-            />
-            <Typography gutterBottom>Initialization amplitude</Typography>
-            <Slider
-              valueLabelDisplay="auto"
-              aria-label="custom thumb label"
-              defaultValue={this.state.parentState.initialAmplitude}
-              min={20}
-              max={300}
-              onChangeCommitted={(event: any, value: any) => {
-                this.state.setSettings({ initialAmplitude: value });
-              }}
-            />
-            <Typography gutterBottom>Anchor points jitter for x</Typography>
-            <Slider
-              valueLabelDisplay="auto"
-              aria-label="custom thumb label"
-              defaultValue={this.state.parentState.jitterX}
-              min={0}
-              max={200}
-              onChangeCommitted={(event: any, value: any) => {
-                this.state.setSettings({ jitterX: value });
-              }}
-            />
-            <Typography gutterBottom>Anchor points jitter for y</Typography>
-            <Slider
-              valueLabelDisplay="auto"
-              aria-label="custom thumb label"
-              defaultValue={this.state.parentState.jitterY}
-              min={0}
-              max={200}
-              onChangeCommitted={(event: any, value: any) => {
-                this.state.setSettings({ jitterY: value });
-              }}
-            />
-            <Typography gutterBottom>Max colorspread</Typography>
-            <Slider
-              valueLabelDisplay="auto"
-              aria-label="custom thumb label"
-              defaultValue={this.state.parentState.colorspread}
-              min={20}
-              max={300}
-              onChangeCommitted={(event: any, value: any) => {
-                this.state.setSettings({ colorspread: value });
-              }}
-            />
-
-            <p>
-              <Button
-                variant="outlined"
-                className="button"
-                onClick={this.state.pRedraw}
-              >
-                Render
-              </Button>
-            </p>
-
-            <p>
-              <FormControlLabel
-                control={<Checkbox checked={this.state.wipe} />}
-                onChange={() => {
-                  this.state.setSettings({
-                    wipeOnRender: !this.state.wipe
-                  });
-                  this.setState({ wipe: !this.state.wipe });
-                }}
-                label="Wipe before new render"
-              />
-            </p>
-
-            <p>
-              <FormControlLabel
-                control={<Checkbox checked={this.state.randomColor} />}
-                onChange={() => {
-                  this.state.setSettings({
-                    randomColor: !this.state.randomColor
-                  });
-                  this.setState({ randomColor: !this.state.randomColor });
-                }}
-                label="Random colors"
-              />
-            </p>
-
+      <ClickAwayListener onClickAway={() => this.setState({ open: false })}>
+        <div className="settingsbutton" onKeyDown={this.handleKeyDown}>
+          <IconButton
+            ref={this.button}
+            size="small"
+            aria-label="Settings"
+            aria-expanded={this.state.open}
+            onClick={() => this.setState({ open: !this.state.open })}
+          >
+            <Tune />
+          </IconButton>
+          {/* App.css also shows the menu on hover */}
+          <div
+            className="settingsmenu"
+            style={this.state.open ? { display: "block" } : undefined}
+          >
             <div>
-              <div style={swatchStyle} onClick={this.handleClick}>
-                <div style={colorStyle} />
+              <Typography gutterBottom>Resolution</Typography>
+              <Select
+                value={`${parentState.width},${parentState.height}`}
+                inputProps={{ "aria-label": "Resolution" }}
+                onChange={this.handleRes}
+              >
+                <MenuItem value={"1920,1080"}>1920x1080</MenuItem>
+                <MenuItem value={"2560,1080"}>2560x1080</MenuItem>
+                <MenuItem value={"2560,1440"}>2560x1440</MenuItem>
+                <MenuItem value={"3440,1440"}>3440x1440</MenuItem>
+                <MenuItem value={"3840,2160"}>3840x2160</MenuItem>
+                <MenuItem value={"5120,2160"}>5120x2160</MenuItem>
+              </Select>
+              {sliders.map(({ key, label, min, max }) => (
+                <React.Fragment key={key}>
+                  <Typography gutterBottom>{label}</Typography>
+                  <Slider
+                    valueLabelDisplay="auto"
+                    aria-label={label}
+                    value={parentState[key]}
+                    min={min}
+                    max={max}
+                    onChange={(_, value) => setSettings({ [key]: value })}
+                  />
+                </React.Fragment>
+              ))}
+
+              <p>
+                <Button
+                  variant="outlined"
+                  className="button"
+                  onClick={pRedraw}
+                >
+                  Render
+                </Button>
+              </p>
+
+              <p>
+                <FormControlLabel
+                  control={<Checkbox checked={wipeOnRender} />}
+                  onChange={() => setSettings({ wipeOnRender: !wipeOnRender })}
+                  label="Wipe before new render"
+                />
+              </p>
+
+              <p>
+                <FormControlLabel
+                  control={<Checkbox checked={randomColor} />}
+                  onChange={() => setSettings({ randomColor: !randomColor })}
+                  label="Random colors"
+                />
+              </p>
+
+              <div>
+                <button
+                  type="button"
+                  aria-label="Color"
+                  style={swatchStyle}
+                  onClick={this.handleClick}
+                >
+                  <div style={colorStyle} />
+                </button>
+                {this.state.displayColorPicker ? (
+                  <div style={popoverStyle}>
+                    <div style={coverStyle} onClick={this.handleClose} />
+                    {React.createElement(SketchPickerType as any, {
+                      color,
+                      onChange: this.handleChange
+                    })}
+                  </div>
+                ) : null}
               </div>
-              {this.state.displayColorPicker ? (
-                <div style={popoverStyle}>
-                  <div style={coverStyle} onClick={this.handleClose} />
-                  {React.createElement(SketchPickerType as any, {
-                    color: this.state.color,
-                    onChange: this.handleChange
-                  })}
-                </div>
-              ) : null}
             </div>
           </div>
         </div>
-      </div>
+      </ClickAwayListener>
     );
   };
 }

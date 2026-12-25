@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
+  Alert,
   Grid,
   Card,
   CardMedia,
@@ -16,8 +17,14 @@ import {
   Pagination
 } from '@mui/material';
 import styled from '@emotion/styled';
-import { api } from '../services/api';
+import { api, API_URL } from '../services/api';
 import { VoteButtons } from './VoteButton';
+
+const GalleryScroll = styled.div`
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+`;
 
 const GalleryContainer = styled(Box)`
   padding: 20px;
@@ -83,48 +90,45 @@ export const WallpaperGallery: React.FC<WallpaperGalleryProps> = ({ sortBy = 're
   const [totalPages, setTotalPages] = useState(1);
   const [sort, setSort] = useState(sortBy);
   const [search, setSearch] = useState('');
+  const [query, setQuery] = useState('');
+  const [error, setError] = useState('');
   const [selectedResolution, setSelectedResolution] = useState('');
 
-  const loadWallpapers = async () => {
+  // Wait for a pause in typing before searching
+  useEffect(() => {
+    if (search === query) return;
+    const timeoutId = setTimeout(() => {
+      setQuery(search);
+      setPage(1);
+    }, 500);
+    return () => clearTimeout(timeoutId);
+  }, [search, query]);
+
+  useEffect(() => {
+    let stale = false;
     setLoading(true);
-    const response = await api.getWallpapers({
+    api.getWallpapers({
       page,
       limit: 20,
       sort,
-      search: search || undefined,
+      search: query || undefined,
       resolution: selectedResolution || undefined
-    });
-
-    if (response.data) {
-      setWallpapers(response.data.data);
-      setTotalPages(response.data.totalPages);
-    }
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    loadWallpapers();
-  }, [page, sort, selectedResolution]);
-
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      if (page === 1) {
-        loadWallpapers();
-      } else {
-        setPage(1);
+    }).then(response => {
+      if (stale) return;
+      if (response.data) {
+        setWallpapers(response.data.data);
+        setTotalPages(response.data.totalPages);
       }
-    }, 500);
-
-    return () => clearTimeout(timeoutId);
-  }, [search]);
+      setError(response.error || '');
+      setLoading(false);
+    });
+    return () => { stale = true; };
+  }, [page, sort, query, selectedResolution]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (page === 1) {
-      loadWallpapers();
-    } else {
-      setPage(1);
-    }
+    setQuery(search);
+    setPage(1);
   };
 
   const resolutions = [
@@ -145,6 +149,7 @@ export const WallpaperGallery: React.FC<WallpaperGalleryProps> = ({ sortBy = 're
   }
 
   return (
+    <GalleryScroll>
     <GalleryContainer>
       <FilterContainer>
         <form onSubmit={handleSearchSubmit} style={{ display: 'flex', gap: '16px', flex: 1 }}>
@@ -160,10 +165,9 @@ export const WallpaperGallery: React.FC<WallpaperGalleryProps> = ({ sortBy = 're
 
         <FormControl variant="outlined" size="small" style={{ minWidth: '120px' }}>
           <InputLabel>Sort by</InputLabel>
-          <Select value={sort} onChange={(e) => setSort(e.target.value as string)} label="Sort by">
+          <Select value={sort} onChange={(e) => { setSort(e.target.value as string); setPage(1); }} label="Sort by">
             <MenuItem value="recent">Recent</MenuItem>
             <MenuItem value="trending">Trending</MenuItem>
-            <MenuItem value="popular">Popular</MenuItem>
           </Select>
         </FormControl>
 
@@ -171,7 +175,7 @@ export const WallpaperGallery: React.FC<WallpaperGalleryProps> = ({ sortBy = 're
           <InputLabel>Resolution</InputLabel>
           <Select
             value={selectedResolution}
-            onChange={(e) => setSelectedResolution(e.target.value as string)}
+            onChange={(e) => { setSelectedResolution(e.target.value as string); setPage(1); }}
             label="Resolution"
           >
             <MenuItem value="">All</MenuItem>
@@ -182,12 +186,14 @@ export const WallpaperGallery: React.FC<WallpaperGalleryProps> = ({ sortBy = 're
         </FormControl>
       </FilterContainer>
 
+      {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
+
       <Grid container spacing={3}>
         {wallpapers.map((wallpaper) => (
           <Grid item xs={12} sm={6} md={4} lg={3} key={wallpaper.id}>
             <WallpaperCard>
               <CardImage
-                image={`${process.env.REACT_APP_API_URL || 'http://localhost:5000'}${wallpaper.imageUrl}`}
+                image={`${API_URL}${wallpaper.imageUrl}`}
                 title={wallpaper.title}
               >
                 <VoteOverlay>
@@ -249,5 +255,6 @@ export const WallpaperGallery: React.FC<WallpaperGalleryProps> = ({ sortBy = 're
         </Box>
       )}
     </GalleryContainer>
+    </GalleryScroll>
   );
 };
